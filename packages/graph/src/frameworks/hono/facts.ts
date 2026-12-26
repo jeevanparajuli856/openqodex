@@ -567,19 +567,20 @@ function keepRead(facts: HonoFact[], createRouteNames: ReadonlySet<string>, crea
 // ancestors, whose type parameters stand for their constraints.
 function typeNames(ann: Node, up: Up): string[][] | null {
   const out: string[][] = [];
-  const work = [ann];
+  // Each type with the distance of the nearest declaration its names may be of.
+  const work = [{ n: ann, from: 2 }];
   // Each constraint may name another type parameter, so the walk is bounded.
   for (let steps = 0; work.length > 0; steps++) {
     if (steps >= MAX_ITEMS) return null;
-    const n = work.pop() as Node;
+    const { n, from } = work.pop() as { n: Node; from: number };
     if (n.type === "union_type") {
-      work.push(...n.namedChildren);
+      work.push(...n.namedChildren.map((c) => ({ n: c, from })));
       continue;
     }
     if (n.type === "literal_type" && (n.text === "null" || n.text === "undefined")) continue;
     const name = typeName(n);
     if (!name) return null;
-    const bound = name.length === 1 ? constraintOf(up, name[0] as string) : null;
+    const bound = name.length === 1 ? constraintOf(up, from, name[0] as string) : null;
     if (bound) work.push(bound);
     else out.unshift(name);
   }
@@ -589,10 +590,13 @@ function typeNames(ann: Node, up: Up): string[][] | null {
 // The constraint of a type parameter of the nearest function or class around a
 // parameter that declares the name, looked for among the first MAX_ITEMS of each,
 // sibling by sibling, so a long list is not read again for every parameter.
-function constraintOf(up: Up, name: string): Node | null {
-  for (let k = 2, owner = up(k); owner && k < MAX_ITEMS; owner = up(++k)) {
+function constraintOf(up: Up, from: number, name: string): { n: Node; from: number } | null {
+  for (let k = from, owner = up(k); owner && k < MAX_ITEMS; owner = up(++k)) {
     let p = owner.childForFieldName("type_parameters")?.firstNamedChild ?? null;
-    for (let i = 0; p && i < MAX_ITEMS; i++, p = p.nextNamedSibling) if (p.childForFieldName("name")?.text === name) return p.childForFieldName("constraint")?.firstNamedChild ?? null;
+    for (let i = 0; p && i < MAX_ITEMS; i++, p = p.nextNamedSibling) if (p.childForFieldName("name")?.text === name) {
+      const n = p.childForFieldName("constraint")?.firstNamedChild;
+      return n ? { n, from: k } : null;
+    }
   }
   return null;
 }

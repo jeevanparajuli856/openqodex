@@ -16,7 +16,8 @@ import { analyse, PLUGIN, RULE_VERSION } from "./resolve.js";
 // 8: a tagged template with type arguments and a cast to an import type with an array suffix are read, not a region the parser could not read.
 // 9: a handler written in place is bound to the definition the language extractor makes for it.
 // 10: a parameter's type is followed through aliases, interfaces, classes and unions to Hono's own, in a method and a function with no name too; a createRoute key an unread entry may overwrite is an unknown.
-export const VERSION = 10;
+// 11: a parameter's type may be a type parameter of the class around it.
+export const VERSION = 11;
 
 const SUPPORTED = "Hono 4 and @hono/zod-openapi";
 const app = "hono-app";
