@@ -23,7 +23,7 @@ import { eitherPathText, eitherSegmentText, keepParts, ledForm, methodText } fro
 import type { Expr, Pos, ScopedVisit } from "../express/js.js";
 import { exported, FN_TYPES, identifierName, isExpr, MAX_ITEMS, MAX_SOURCE_BYTES, namePath, patternNames, pos, readExpr, scopedVisitor } from "../express/js.js";
 import { hasError, readAlone } from "../../walk.js";
-import type { TreeVisitor } from "../../walk.js";
+import type { TreeVisitor, Up } from "../../walk.js";
 
 // The routing methods of a Hono value. Hono has no `head` method.
 export const HTTP_METHODS = ["get", "post", "put", "patch", "delete", "options", "all"] as const;
@@ -296,7 +296,7 @@ export function reader(root: Node): FactReader<HonoFact> {
         const id = pattern?.type === "identifier" ? identifierName(pattern.text) : null;
         if (id === null || !ann) return;
         const owner = up(2);
-        const types = typeNames(ann, owner);
+        const types = typeNames(ann, up);
         // A function's parameter is in the function's own scope, the one just entered.
         if (types) out.push({ kind: "param", ...pos(node), name: id, types, scope: owner && SCOPE_TYPES.has(owner.type) ? scope : owner ? owner.startPosition.row + 1 : 0 });
         return;
@@ -563,9 +563,9 @@ function keepRead(facts: HonoFact[], createRouteNames: ReadonlySet<string>, crea
 }
 
 // The names a parameter's type is a union of (one for a type written as a
-// name), or null when some part of it is no name. `owner`: the function the
-// parameter is in, whose type parameters stand for their constraints.
-function typeNames(ann: Node, owner: Node | null): string[][] | null {
+// name), or null when some part of it is no name. `up`: the parameter's
+// ancestors, whose type parameters stand for their constraints.
+function typeNames(ann: Node, up: Up): string[][] | null {
   const out: string[][] = [];
   const work = [ann];
   // Each constraint may name another type parameter, so the walk is bounded.
@@ -579,18 +579,21 @@ function typeNames(ann: Node, owner: Node | null): string[][] | null {
     if (n.type === "literal_type" && (n.text === "null" || n.text === "undefined")) continue;
     const name = typeName(n);
     if (!name) return null;
-    const bound = name.length === 1 ? constraintOf(owner, name[0] as string) : null;
+    const bound = name.length === 1 ? constraintOf(up, name[0] as string) : null;
     if (bound) work.push(bound);
     else out.unshift(name);
   }
   return out.length > 0 ? out : null;
 }
 
-// The constraint of a function's type parameter, looked for among its first
-// MAX_ITEMS, sibling by sibling, so a long list is not read again for every parameter.
-function constraintOf(owner: Node | null, name: string): Node | null {
-  let p = owner?.childForFieldName("type_parameters")?.firstNamedChild ?? null;
-  for (let i = 0; p && i < MAX_ITEMS; i++, p = p.nextNamedSibling) if (p.childForFieldName("name")?.text === name) return p.childForFieldName("constraint")?.firstNamedChild ?? null;
+// The constraint of a type parameter of the nearest function or class around a
+// parameter that declares the name, looked for among the first MAX_ITEMS of each,
+// sibling by sibling, so a long list is not read again for every parameter.
+function constraintOf(up: Up, name: string): Node | null {
+  for (let k = 2, owner = up(k); owner && k < MAX_ITEMS; owner = up(++k)) {
+    let p = owner.childForFieldName("type_parameters")?.firstNamedChild ?? null;
+    for (let i = 0; p && i < MAX_ITEMS; i++, p = p.nextNamedSibling) if (p.childForFieldName("name")?.text === name) return p.childForFieldName("constraint")?.firstNamedChild ?? null;
+  }
   return null;
 }
 

@@ -190,6 +190,9 @@ const files: Record<string, string> = {
     'export function e(r: Extended) { r.get("/interface", health); }',
     'export function f<T extends App>(r: T) { r.get("/parameter", health); }',
     'export function g(r: App | Extended | undefined) { r?.get("/skipped", health); r.get("/union", health); }',
+    'export class H<T extends App> { reg(r: T) { r.get("/class-parameter", health); } }',
+    'export class I<T extends App> { reg(r: T) { return () => { const h = (s: T) => s.get("/nested", health); h(r); }; } }',
+    'export class J<T extends App> { reg<T extends { get(p: string, h: unknown): void }>(r: T) { r.get("/shadowed", health); } }',
   ].join("\n"),
   // Types the plugin cannot follow and that may be Hono's, one per function.
   "src/may-stand.ts": [
@@ -412,9 +415,9 @@ describe("the Hono plugin on types that stand for Hono (issue 359)", () => {
   const lines = (file: string, affects: FrameworkUnknown["affects"][number]) => gaps(file).filter((u) => u.affects.includes(affects)).map((u) => u.site?.line);
 
   it("never drops a route on a parameter typed by an alias, an intersection, an interface, a type parameter or a union that stands for Hono", () => {
-    expect(listed("src/stands.ts")).toEqual(["/barrel", "/imported", "/interface", "/intersection", "/local", "/parameter", "/union"].map((p) => `GET ${p} unmounted`).concat("GET /skipped unmounted").sort());
+    expect(listed("src/stands.ts")).toEqual(["/barrel", "/class-parameter", "/imported", "/interface", "/intersection", "/local", "/nested", "/parameter", "/union"].map((p) => `GET ${p} unmounted`).concat("GET /skipped unmounted").sort());
     // The caller decides where each lands, so each is an unknown too.
-    expect([...new Set(lines("src/stands.ts", "mounts"))]).toEqual([5, 6, 7, 8, 9, 10, 11]);
+    expect([...new Set(lines("src/stands.ts", "mounts"))]).toEqual([5, 6, 7, 8, 9, 10, 11, 12, 13]);
   });
 
   it("names a route as unknown when the parameter's type may be Hono's and cannot be followed, instead of dropping it", () => {
