@@ -28,5 +28,6 @@ it("side by side, one seat that may finish is enough, unless a seat crossed its 
   const unavailable = { ended: "unavailable" } as unknown as SeatRun["result"];
   expect(rerunMayHelp(seats(["timed_out", agent()], ["unavailable", unavailable]))).toBe(true);
   expect(rerunMayHelp(seats(["failed", agent({ causes: [{ cause: "budget_refused" }] })], ["unavailable", unavailable]))).toBe(false);
+  expect(rerunMayHelp(seats(["incomplete", agent({ causes: [{ cause: "budget_refused" }] })], ["unavailable", { ...unavailable, started: true } as SeatRun["result"]]))).toBe(true);
   expect(rerunMayHelp(seats(["timed_out", agent()], ["boundary", agent({ boundary: true })]))).toBe(false);
 });

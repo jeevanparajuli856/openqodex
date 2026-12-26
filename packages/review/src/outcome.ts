@@ -87,6 +87,9 @@ export function rerunMayHelp(result: ReviewCoreResult): boolean {
       return result.completion.boundary !== true && !result.completion.coverage.unread.some((h) => h.note) && result.causes.every((c) => RETRYABLE.has(c.cause));
     case "side-by-side":
       return !result.seats.some((s) => s.status === "boundary") && result.seats.some((s) => rerunMayHelp(s.result));
+    // Its reviewers started and failed, or ran out of time.
+    case "unavailable":
+      return result.started === true;
     default:
       return false;
   }
