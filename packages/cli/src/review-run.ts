@@ -23,7 +23,7 @@ import { totalmem } from "node:os";
 import { basename, join, relative, resolve, sep } from "node:path";
 import { OpenQodexError, STATE_DIR, buildDisplay, diffReportFindings, gateReceipt, getChange, openReportDir, reviewPolicyHash, reviewerPolicy, phaseClock, redactSecrets, renderUnavailableHtml, resolveInstructionRef, unchangedUntrackedPaths, writeLatest, writeReportFiles } from "@openqodex/core";
 import type { Change, ChangeScope, Config, Display, HtmlUsage, Latest, ModelCompletionRecord, Report, ReviewerEntry, ReviewerSessionRecord, RunTarget, Severity } from "@openqodex/core";
-import { AUTO_LIMITS, DEPTH_ENV, TIMED_OUT, closeModelReview, openaiChatReviewer, redactStored, reviewerOrder, runReviewCore } from "@openqodex/review";
+import { AUTO_LIMITS, DEPTH_ENV, TIMED_OUT, closeModelReview, openaiChatReviewer, redactStored, rerunMayHelp, reviewerOrder, runReviewCore } from "@openqodex/review";
 import { ANTIGRAVITY_DEFAULT_MODEL, REVIEWER_NAMES, defaultReviewerEffort, entryName, loadConfig, passedLines, reviewerLabel, reviewerSpec, seatNames } from "@openqodex/core";
 import { machineProviders, resolveProvider, untrustedHomeLines } from "./providers.js";
 import type { CheckpointReviewer, CorrectionRound, ReviewCoreResult, ReviewDeps, ReviewerDriver, ReviewModeInput, StagedCheckpoint } from "@openqodex/review";
@@ -705,7 +705,7 @@ export async function runReview(o: ReviewOptions): Promise<number> {
   // report: report.json, report.md, report.html and the rest, the push
   // hooks' record and the one openqodex findings reads. False when
   // report.html could not be written.
-  const writeOutputs = (report: Report, display: Display | null, status: "complete" | "incomplete", extra: Record<string, string>, change: Pick<Change, "id" | "entries">, whole: boolean, target: RunTarget | null, runUsage?: HtmlUsage | null): { ok: boolean; out: ReturnType<typeof reviewOutputs> } => {
+  const writeOutputs = (report: Report, display: Display | null, status: "complete" | "incomplete", extra: Record<string, string>, change: Pick<Change, "id" | "entries">, whole: boolean, target: RunTarget | null, runUsage?: HtmlUsage | null, retryable?: boolean): { ok: boolean; out: ReturnType<typeof reviewOutputs> } => {
     const dir = (folder as RunFolder | null)!.dir;
     const shown = (folder as RunFolder | null)!.shown;
     const out = reviewOutputs({ report, display, dir, redact, version: __OPENQODEX_VERSION__, usage: runUsage ?? null, history: repoHistory });
@@ -787,6 +787,7 @@ export async function runReview(o: ReviewOptions): Promise<number> {
               // spurious policy mismatch.
               ...(status !== "incomplete" ? { policyInstructions: { instructionsHash: resolvedInstructionsHash, only, skip } } : {}),
               toolVersion: __OPENQODEX_VERSION__,
+              ...(status === "incomplete" ? { retryable } : {}),
             }),
           );
         } catch (error) {
@@ -887,7 +888,7 @@ export async function runReview(o: ReviewOptions): Promise<number> {
     writeVerdicts([]);
     noteReviewer({ ...leadNote, seats: seatList(result.seats) });
     const redactedUsage = redactStored(result.usage, secrets);
-    const written = writeOutputs(report, result.display, status, { "usage.json": `${JSON.stringify(redactedUsage, null, 2)}\n` }, result.change, result.whole, result.target, redactedUsage);
+    const written = writeOutputs(report, result.display, status, { "usage.json": `${JSON.stringify(redactedUsage, null, 2)}\n` }, result.change, result.whole, result.target, redactedUsage, rerunMayHelp(result));
     if (!written.ok) return EXIT_TOOL_FAILED;
     emitReview(written.out.report, o.flags, repoRoot, written.out.paths);
     emitCommentNoticeOnce();
@@ -990,7 +991,7 @@ export async function runReview(o: ReviewOptions): Promise<number> {
       "usage.json": `${JSON.stringify(redactedUsage, null, 2)}\n`,
       "submission.json": `${JSON.stringify(redactStored(result.submission, secrets), null, 2)}\n`,
       "trace.json": `${JSON.stringify(redactStored(trace, secrets), null, 2)}\n`,
-    }, change, whole, target, redactedUsage);
+    }, change, whole, target, redactedUsage, rerunMayHelp(result));
     if (!written.ok) return EXIT_TOOL_FAILED;
     const { out } = written;
     const breachedRun =

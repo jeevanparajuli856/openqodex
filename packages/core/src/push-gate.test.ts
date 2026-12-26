@@ -116,6 +116,16 @@ describe("checkPush", () => {
     expect(stopped.message).toContain(`Report: ${HTML}`);
   });
 
+  it("says whether running an incomplete review again can help, and keeps the old line for a receipt that does not know", () => {
+    const report = { ...judged(null), verdict: "incomplete", completion: { status: "incomplete", missing: ["the reviewer timed out and was stopped"] } } as unknown as Report;
+    const line = (retryable?: boolean) => checkPush({ currentChangeId: change.id, receipt: gateReceipt(report, "incomplete", DIR, HTML, undefined, { retryable }), config: makeConfig() }).message;
+    expect(line(true)).toContain("Running it again may finish it: run openqodex review.");
+    expect(line(false)).toContain("Running it again will not help until the cause is fixed.");
+    expect(line(false)).not.toContain("openqodex review");
+    expect(line()).toContain("To finish it, run openqodex review.");
+    expect(gateReceipt(judged(null), "complete", DIR, HTML, undefined, { retryable: true })).not.toHaveProperty("retryable");
+  });
+
   it("11. a blocked push asks the developer which findings to fix", () => {
     const d = checkPush({ currentChangeId: change.id, receipt: complete("critical"), config: makeConfig({ blockOnSeverity: "critical" }) });
     expect(d.message).toContain("fix all, or tell me which?");

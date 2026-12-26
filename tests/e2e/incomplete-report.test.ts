@@ -100,7 +100,7 @@ describe("a review stopped at the time cap", () => {
     expect(gate.status, gate.stderr).toBe(0);
     const out = JSON.parse(gate.stdout) as { hookSpecificOutput: { permissionDecision?: string; additionalContext?: string } };
     expect(out.hookSpecificOutput.permissionDecision).toBeUndefined();
-    expect(out.hookSpecificOutput.additionalContext).toContain(`the last review of this change was incomplete (${CAP}), so it does not block`);
+    expect(out.hookSpecificOutput.additionalContext).toContain(`the last review of this change was incomplete (${CAP}), so it does not block. Running it again may finish it`);
   });
 
   it("1, 2. report.json lists every scanner candidate under not_reviewed, the sqllint one with its file, line, rule, scanner and message", () => {

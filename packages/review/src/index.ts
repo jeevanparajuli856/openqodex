@@ -11,6 +11,7 @@ export { hashSnapshotAsync, lfsPaths, snapshotFilesAsync } from "./snapshot.js";
 export { INTERNAL_PREP_HOOK, runServerPrepInWorker, runServerPrepInline } from "./prep-thread.js";
 export type { InternalPrepHook, PrepOutcome, ServerPrepArgs, ServerPrepRunner } from "./prep-thread.js";
 export { runGraphWorker } from "./graph-worker-main.js";
+export { rerunMayHelp } from "./outcome.js";
 export { AUTO_LIMITS, closeModelReview, entryCanStart, keyedTakeoverProblem, readinessCache, reviewChange, reviewerOrder, runReviewCore } from "./review-change.js";
 export type { AutoLimits, ReadinessCache, ReviewModeInput } from "./review-change.js";
 export type { IntentAnswer, IntentQuery, KeyedResolution, KeyedWhere, PullRequestText, ResolvedTarget, ReviewCoreResult, ReviewDeps, ReviewEvent, ReviewInputs, Snapshot, SnapshotMaker } from "./review-change.js";

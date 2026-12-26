@@ -66,6 +66,9 @@ export type GateReceipt = {
   counts: string | null;
   // The first missing condition, with its first range when it is coverage.
   missing: string | null;
+  // Whether a rerun may finish an incomplete review; absent on other receipts
+  // and in ones written before it existed.
+  retryable?: boolean;
   written_at: string;
   // reviewerPolicy() of the config the review ran under; absent in receipts
   // written before reviewer lists, which keep the gate's old rule unless the
@@ -210,7 +213,7 @@ export function gateReceipt(
   dir: string,
   html?: string,
   config?: Config,
-  opts?: { change?: Pick<Change, "entries">; policyInstructions?: ReviewPolicyInstructions; toolVersion?: string },
+  opts?: { change?: Pick<Change, "entries">; policyInstructions?: ReviewPolicyInstructions; toolVersion?: string; retryable?: boolean },
 ): GateReceipt {
   const severities = countedSeverities(report);
   const missing = report.completion?.missing ?? [];
@@ -230,6 +233,7 @@ export function gateReceipt(
     ...(html !== undefined ? { html } : {}),
     counts: kind === "incomplete" || severities.length === 0 ? null : severityBreakdown(severities),
     missing: kind === "incomplete" ? firstMissing : null,
+    ...(kind === "incomplete" && opts?.retryable !== undefined ? { retryable: opts.retryable } : {}),
     written_at: new Date().toISOString(),
     ...(rp !== undefined ? { reviewer_policy: rp } : {}),
     // Omit policy_hash on incomplete receipts (which may stop before
@@ -373,10 +377,14 @@ export function checkPush(args: {
   const policyOff = reviewerPolicyOff || fullPolicyOff;
 
   if (receipt !== null && contentMatches && receipt.kind === "incomplete" && !policyOff) {
+    const next =
+      receipt.retryable === undefined ? `To finish it, ${reviewStep}.`
+      : receipt.retryable ? `Running it again may finish it: ${reviewStep}.`
+      : "Running it again will not help until the cause is fixed.";
     return {
       decision: "abstain",
       reason: "incomplete",
-      message: `OpenQodex: the last review of this change was incomplete${receipt.missing ? ` (${receipt.missing})` : ""}, so it does not block. To finish it, ${reviewStep}. Report: ${receipt.html ?? receipt.report}`,
+      message: `OpenQodex: the last review of this change was incomplete${receipt.missing ? ` (${receipt.missing})` : ""}, so it does not block. ${next} Report: ${receipt.html ?? receipt.report}`,
     };
   }
 

@@ -5,6 +5,7 @@
 // the tool log, the candidates, the answer's checks and the coverage.
 // Nothing here changes whether a review is complete; it only says why not.
 import { TIMED_OUT } from "./agents/driver.js";
+import type { ReviewCoreResult } from "./review-change.js";
 import type { IncompleteCause, IncompleteDetail } from "./reviewer.js";
 import type { CallRecord, ModelReviewEvidence } from "./usage.js";
 
@@ -74,4 +75,19 @@ export function incompleteDetail(args: { evidence: ModelReviewEvidence; calls: r
   const causes = ORDER.filter((c) => found.has(c));
   const units = [...new Set(args.staged.flatMap((s) => (s.unit ? [s.unit] : [])))].sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
   return { cause: causes[0]!, causes, retryable: causes.every((c) => RETRYABLE.has(c)), units };
+}
+
+// Whether running an incomplete review again may finish it. Side by side,
+// one finished seat is enough, unless a seat left its boundary.
+export function rerunMayHelp(result: ReviewCoreResult): boolean {
+  switch (result.ended) {
+    case "model-reviewed":
+      return incompleteDetail({ evidence: result.evidence, calls: result.usage.calls, staged: result.causes }).retryable;
+    case "reviewed":
+      return result.completion.boundary !== true && !result.completion.coverage.unread.some((h) => h.note) && result.causes.every((c) => RETRYABLE.has(c.cause));
+    case "side-by-side":
+      return !result.seats.some((s) => s.status === "boundary") && result.seats.some((s) => rerunMayHelp(s.result));
+    default:
+      return false;
+  }
 }
